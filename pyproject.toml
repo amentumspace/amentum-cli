@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "amentum-cli"
+version = "0.1.0"
+description = "Generated CLI for Amentum web APIs"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+authors = [
+  { name = "Amentum" }
+]
+keywords = ["cli", "openapi", "amentum", "api"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Environment :: Console",
+  "Operating System :: OS Independent",
+]
+
+[project.scripts]
+amentum = "amentum_cli.cli:run"
+amentum-cli = "amentum_cli.cli:run"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"amentum_cli.specs" = ["*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

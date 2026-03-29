@@ -1,0 +1,326 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from typing import Any, Iterable, TextIO
+
+from amentum_cli.cache import CacheStore
+from amentum_cli.config import cache_dir, config_path, load_config, resolve_api_key, save_config
+from amentum_cli.http import ApiError, execute_operation
+from amentum_cli.openapi import OperationSpec, ParameterSpec, load_operations
+from amentum_cli.ranges import coerce_scalar, expand_parameter_grid, expand_range_values, parse_range_spec
+
+
+class HelpFormatter(argparse.RawDescriptionHelpFormatter):
+    pass
+
+
+def _parameter_help(parameter: ParameterSpec) -> str:
+    parts: list[str] = []
+    if parameter.description:
+        parts.append(parameter.description)
+    if parameter.enum_values:
+        parts.append("Allowed: " + ", ".join(parameter.enum_values))
+    if parameter.minimum is not None or parameter.maximum is not None:
+        bounds = []
+        if parameter.minimum is not None:
+            bounds.append(f"min={parameter.minimum}")
+        if parameter.maximum is not None:
+            bounds.append(f"max={parameter.maximum}")
+        parts.append(", ".join(bounds))
+    if parameter.example is not None:
+        parts.append(f"Example: {parameter.example}")
+    return " | ".join(parts)
+
+
+def _operation_description(operation: OperationSpec) -> str:
+    lines = [
+        f"{operation.method} {operation.endpoint_path}",
+        "",
+        operation.summary,
+    ]
+    if operation.description:
+        lines.extend(["", operation.description])
+    if operation.tag_text:
+        lines.extend(["", operation.tag_text])
+    lines.extend(
+        [
+            "",
+            "Authentication: send your API key in the 'API-Key' request header.",
+            "Range sweeps: repeat --range PARAM:START:END:STEP for numeric query parameters.",
+        ]
+    )
+    return "\n".join(line for line in lines if line is not None)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="amentum",
+        description="CLI for Amentum APIs generated from vendored OpenAPI specs.",
+        formatter_class=HelpFormatter,
+    )
+    parser.set_defaults(handler=_handle_root)
+    root_subparsers = parser.add_subparsers(dest="command")
+
+    _build_config_commands(root_subparsers)
+    _build_cache_commands(root_subparsers)
+    _build_service_commands(root_subparsers)
+    return parser
+
+
+def _build_config_commands(root_subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    config_parser = root_subparsers.add_parser(
+        "config",
+        help="Manage CLI configuration",
+        formatter_class=HelpFormatter,
+    )
+    config_subparsers = config_parser.add_subparsers(dest="config_command")
+
+    set_key_parser = config_subparsers.add_parser("set-api-key", help="Store the shared API key")
+    set_key_parser.add_argument("api_key", help="API key value")
+    set_key_parser.set_defaults(handler=_handle_set_api_key)
+
+    show_parser = config_subparsers.add_parser("show", help="Show active configuration")
+    show_parser.set_defaults(handler=_handle_show_config)
+
+    path_parser = config_subparsers.add_parser("path", help="Show configuration file path")
+    path_parser.set_defaults(handler=_handle_config_path)
+
+
+def _build_cache_commands(root_subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    cache_parser = root_subparsers.add_parser(
+        "cache",
+        help="Manage response cache",
+        formatter_class=HelpFormatter,
+    )
+    cache_subparsers = cache_parser.add_subparsers(dest="cache_command")
+
+    clear_parser = cache_subparsers.add_parser("clear", help="Delete all cached responses")
+    clear_parser.set_defaults(handler=_handle_clear_cache)
+
+
+def _build_service_commands(root_subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    services: dict[str, dict[tuple[str, ...], OperationSpec]] = {}
+    for operation in load_operations():
+        services.setdefault(operation.service, {})[operation.command_path] = operation
+
+    for service, operation_map in sorted(services.items()):
+        service_parser = root_subparsers.add_parser(
+            service,
+            help=f"{service} API operations",
+            formatter_class=HelpFormatter,
+        )
+        service_subparsers = service_parser.add_subparsers(dest=f"{service}_command")
+        tree: dict[str, Any] = {}
+        for command_path, operation in operation_map.items():
+            current = tree
+            for segment in command_path[:-1]:
+                current = current.setdefault(segment, {})
+            current[command_path[-1]] = operation
+        _add_operation_tree(service_subparsers, tree)
+
+
+def _add_operation_tree(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+    tree: dict[str, Any],
+) -> None:
+    for segment, node in sorted(tree.items()):
+        if isinstance(node, OperationSpec):
+            operation_parser = subparsers.add_parser(
+                segment,
+                help=node.summary,
+                description=_operation_description(node),
+                formatter_class=HelpFormatter,
+            )
+            for parameter in node.parameters:
+                option_name = f"--{parameter.name.replace('_', '-')}"
+                operation_parser.add_argument(
+                    option_name,
+                    dest=parameter.dest,
+                    help=_parameter_help(parameter),
+                )
+            operation_parser.add_argument(
+                "--range",
+                action="append",
+                default=[],
+                metavar="PARAM:START:END:STEP",
+                help="Expand a numeric parameter into multiple requests. Repeatable.",
+            )
+            operation_parser.add_argument(
+                "--refresh",
+                action="store_true",
+                help="Bypass the local cache and fetch fresh responses.",
+            )
+            operation_parser.add_argument(
+                "--timeout",
+                type=float,
+                default=60.0,
+                help="HTTP timeout in seconds.",
+            )
+            operation_parser.add_argument(
+                "--format",
+                choices=("json", "jsonl"),
+                default="json",
+                help="Output format.",
+            )
+            operation_parser.set_defaults(handler=_handle_operation, operation=node)
+            continue
+
+        child_parser = subparsers.add_parser(
+            segment,
+            help=f"{segment} operations",
+            formatter_class=HelpFormatter,
+        )
+        child_subparsers = child_parser.add_subparsers(dest=f"{segment}_command")
+        _add_operation_tree(child_subparsers, node)
+
+
+def _handle_root(_: argparse.Namespace, __: TextIO, err: TextIO) -> int:
+    err.write("A command is required. Try 'amentum --help'.\n")
+    return 2
+
+
+def _handle_set_api_key(args: argparse.Namespace, out: TextIO, _: TextIO) -> int:
+    config = load_config()
+    config["api_key"] = args.api_key
+    path = save_config(config)
+    out.write(f"Saved API key to {path}\n")
+    return 0
+
+
+def _handle_show_config(_: argparse.Namespace, out: TextIO, __: TextIO) -> int:
+    out.write(json.dumps(load_config(), indent=2, sort_keys=True))
+    out.write("\n")
+    return 0
+
+
+def _handle_config_path(_: argparse.Namespace, out: TextIO, __: TextIO) -> int:
+    out.write(f"{config_path()}\n")
+    return 0
+
+
+def _handle_clear_cache(_: argparse.Namespace, out: TextIO, __: TextIO) -> int:
+    count = CacheStore(cache_dir()).clear()
+    out.write(f"Deleted {count} cached response(s)\n")
+    return 0
+
+
+def _collect_fixed_params(args: argparse.Namespace, operation: OperationSpec) -> dict[str, Any]:
+    params: dict[str, Any] = {}
+    for parameter in operation.parameters:
+        raw = getattr(args, parameter.dest, None)
+        if raw is None:
+            continue
+        params[parameter.name] = coerce_scalar(raw, parameter.schema_type)
+    return params
+
+
+def _collect_range_values(args: argparse.Namespace, operation: OperationSpec) -> dict[str, list[Any]]:
+    parameter_map = {parameter.name: parameter for parameter in operation.parameters}
+    ranges: dict[str, list[Any]] = {}
+    for raw in args.range:
+        request = parse_range_spec(raw)
+        if request.name not in parameter_map:
+            raise ValueError(f"Unknown parameter for range expansion: {request.name}")
+        parameter = parameter_map[request.name]
+        if not parameter.is_numeric:
+            raise ValueError(f"Parameter '{request.name}' is not numeric.")
+        ranges[request.name] = expand_range_values(request, parameter.schema_type)
+    return ranges
+
+
+def _validate_required_params(
+    operation: OperationSpec,
+    fixed_params: dict[str, Any],
+    range_values: dict[str, list[Any]],
+) -> None:
+    missing = [
+        parameter.name
+        for parameter in operation.parameters
+        if parameter.required
+        and parameter.name not in fixed_params
+        and parameter.name not in range_values
+    ]
+    if missing:
+        raise ValueError("Missing required parameters: " + ", ".join(missing))
+
+
+def _format_results(
+    results: list[dict[str, Any]],
+    output_format: str,
+    out: TextIO,
+) -> None:
+    if output_format == "jsonl":
+        for item in results:
+            out.write(json.dumps(item, sort_keys=True))
+            out.write("\n")
+        return
+    if len(results) == 1:
+        out.write(json.dumps(results[0]["response"], indent=2, sort_keys=True))
+        out.write("\n")
+        return
+    out.write(json.dumps(results, indent=2, sort_keys=True))
+    out.write("\n")
+
+
+def _handle_operation(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
+    operation: OperationSpec = args.operation
+    config = load_config()
+    api_key = resolve_api_key(config)
+    if not api_key:
+        err.write(
+            "No API key configured. Run 'amentum config set-api-key <KEY>' "
+            "or set AMENTUM_API_KEY.\n"
+        )
+        return 2
+
+    try:
+        fixed_params = _collect_fixed_params(args, operation)
+        range_values = _collect_range_values(args, operation)
+        _validate_required_params(operation, fixed_params, range_values)
+    except ValueError as exc:
+        err.write(f"{exc}\n")
+        return 2
+
+    request_params = expand_parameter_grid(fixed_params, range_values)
+    cache_store = CacheStore(cache_dir())
+    results: list[dict[str, Any]] = []
+
+    try:
+        for params in request_params:
+            result = execute_operation(
+                operation=operation,
+                params=params,
+                api_key=api_key,
+                cache_store=cache_store,
+                refresh=args.refresh,
+                timeout=args.timeout,
+            )
+            results.append(
+                {
+                    "from_cache": result["from_cache"],
+                    "parameters": params,
+                    "response": result["payload"],
+                }
+            )
+    except ApiError as exc:
+        err.write(f"{exc}\n")
+        return 1
+
+    if any(item["from_cache"] for item in results):
+        err.write("Used cached response data for at least one request.\n")
+    _format_results(results, args.format, out)
+    return 0
+
+
+def run(argv: Iterable[str] | None = None, out: TextIO | None = None, err: TextIO | None = None) -> int:
+    output = out or sys.stdout
+    errors = err or sys.stderr
+    parser = build_parser()
+    try:
+        args = parser.parse_args(list(argv) if argv is not None else None)
+    except SystemExit as exc:
+        return int(exc.code)
+    handler = getattr(args, "handler", _handle_root)
+    return handler(args, output, errors)
