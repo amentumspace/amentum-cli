@@ -25,10 +25,16 @@ The CLI command surface and command help are generated from the vendored OpenAPI
 
 ## Install
 
-Package install:
+Published package install from PyPI:
 
 ```bash
 pipx install amentum-cli
+```
+
+Published package install from PyPI with `uv`:
+
+```bash
+uv tool install amentum-cli
 ```
 
 Local development install:
@@ -36,6 +42,14 @@ Local development install:
 ```bash
 python -m pip install -e .
 ```
+
+Local development install with `uv` from this repository:
+
+```bash
+uv tool install .
+```
+
+If `uv tool install amentum-cli` fails with "package was not found in the registry", the package has not been published to PyPI yet. Use `uv tool install .` from the repository checkout, or publish a tagged release first.
 
 Standalone binaries are produced by GitHub Actions releases for:
 
@@ -128,6 +142,18 @@ Those files are the runtime source of truth for generated commands and help text
 python -m unittest discover -s tests -v
 ```
 
+Live smoke test against the deployed APIs:
+
+```bash
+AMENTUM_API_KEY=YOUR_API_KEY PYTHONPATH=src python tests/live_smoke.py
+```
+
+Optional subset:
+
+```bash
+AMENTUM_API_KEY=YOUR_API_KEY AMENTUM_LIVE_SMOKE_SERVICES=gravity,ocean PYTHONPATH=src python tests/live_smoke.py
+```
+
 ## Release Automation
 
 CI runs on pushes and pull requests across Windows, macOS, and Linux.
@@ -139,3 +165,8 @@ Tagged releases (`v*`) run unit tests, build:
 - standalone binaries
 
 and publish those artifacts to a versioned GitHub Release.
+
+If the repository has these secrets configured, release automation also:
+
+- runs `tests/live_smoke.py` against the live APIs using `AMENTUM_API_KEY`
+- publishes the built distributions to PyPI using `PYPI_API_TOKEN`

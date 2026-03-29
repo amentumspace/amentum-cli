@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from http import HTTPStatus
 import sys
 from typing import Any, Iterable, TextIO
 
@@ -264,6 +265,38 @@ def _format_results(
     out.write("\n")
 
 
+def _extract_error_message(detail: Any) -> str:
+    if isinstance(detail, dict):
+        for key in ("error", "message", "detail"):
+            value = detail.get(key)
+            if value:
+                return str(value)
+        return json.dumps(detail, sort_keys=True)
+    if isinstance(detail, list):
+        return json.dumps(detail, sort_keys=True)
+    return str(detail)
+
+
+def _format_api_error(operation: OperationSpec, exc: ApiError) -> str:
+    lines = ["Request failed"]
+    lines.append(f"Service: {operation.service}")
+    lines.append(f"Operation: {' '.join(operation.command_path)}")
+    if exc.status_code is not None:
+        try:
+            status_text = HTTPStatus(exc.status_code).phrase
+        except ValueError:
+            status_text = "Unknown Status"
+        lines.append(f"HTTP status: {exc.status_code} {status_text}")
+    if exc.detail is not None:
+        lines.append(f"Message: {_extract_error_message(exc.detail)}")
+    else:
+        lines.append(f"Message: {exc}")
+    if exc.status_code in {401, 403}:
+        lines.append("Hint: check your API key and confirm it is subscribed to this service.")
+        lines.append("Hint: update the key with 'amentum config set-api-key <KEY>'.")
+    return "\n".join(lines) + "\n"
+
+
 def _handle_operation(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     operation: OperationSpec = args.operation
     config = load_config()
@@ -305,7 +338,7 @@ def _handle_operation(args: argparse.Namespace, out: TextIO, err: TextIO) -> int
                 }
             )
     except ApiError as exc:
-        err.write(f"{exc}\n")
+        err.write(_format_api_error(operation, exc))
         return 1
 
     if any(item["from_cache"] for item in results):

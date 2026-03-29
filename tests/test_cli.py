@@ -7,7 +7,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from amentum_cli.cli import build_parser, run
+from amentum_cli.cli import _format_api_error, build_parser, run
+from amentum_cli.http import ApiError
+from amentum_cli.openapi import find_operation
 
 
 class CliTests(unittest.TestCase):
@@ -89,3 +91,21 @@ class CliTests(unittest.TestCase):
                     )
                 self.assertEqual(exit_code, 0)
                 self.assertEqual(execute_operation.call_count, 3)
+
+    def test_api_error_output_is_pretty(self) -> None:
+        operation = find_operation("gravity", ("egm2008", "geoid-height"))
+        error = ApiError(
+            "HTTP 403",
+            status_code=403,
+            url="https://gravity.amentum.io/egm2008/geoid_height?latitude=10.0&longitude=20.0",
+            detail={
+                "error": "Invalid API key, or not subscribed to service. Please sign up at https://developer.amentum.io"
+            },
+        )
+        rendered = _format_api_error(operation, error)
+        self.assertIn("Request failed", rendered)
+        self.assertIn("Service: gravity", rendered)
+        self.assertIn("Operation: egm2008 geoid-height", rendered)
+        self.assertIn("HTTP status: 403 Forbidden", rendered)
+        self.assertIn("Invalid API key", rendered)
+        self.assertIn("Hint: check your API key", rendered)

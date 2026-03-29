@@ -10,7 +10,18 @@ from amentum_cli.openapi import OperationSpec
 
 
 class ApiError(RuntimeError):
-    pass
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        url: str | None = None,
+        detail: Any = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.url = url
+        self.detail = detail
 
 
 def _decode_body(payload: bytes, content_type: str) -> Any:
@@ -58,9 +69,18 @@ def execute_operation(
             detail = _decode_body(body, content_type)
         except Exception:
             detail = body.decode("utf-8", errors="replace")
-        raise ApiError(f"HTTP {exc.code} for {request_url}: {detail}") from exc
+        raise ApiError(
+            f"HTTP {exc.code}",
+            status_code=exc.code,
+            url=request_url,
+            detail=detail,
+        ) from exc
     except error.URLError as exc:
-        raise ApiError(f"Failed to reach {request_url}: {exc.reason}") from exc
+        raise ApiError(
+            f"Failed to reach {request_url}",
+            url=request_url,
+            detail=str(exc.reason),
+        ) from exc
 
     cache_store.set(
         cache_key,
