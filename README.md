@@ -156,17 +156,45 @@ AMENTUM_API_KEY=YOUR_API_KEY AMENTUM_LIVE_SMOKE_SERVICES=gravity,ocean PYTHONPAT
 
 ## Release Automation
 
-CI runs on pushes and pull requests across Windows, macOS, and Linux.
+This repository uses two GitHub Actions workflows:
 
-Tagged releases (`v*`) run unit tests, build:
+- [`.github/workflows/ci.yml`](/home/iwan/projects/jabiru/amentum-cli/.github/workflows/ci.yml)
+  Runs on pushes to `main`, pull requests, and manual dispatch. It executes the unit test matrix on Windows, macOS, and Linux across Python 3.11, 3.12, and 3.13. On non-PR runs, it also attempts the live smoke test when `AMENTUM_API_KEY` is configured.
+- [`.github/workflows/release.yml`](/home/iwan/projects/jabiru/amentum-cli/.github/workflows/release.yml)
+  Runs when a tag matching `v*` is pushed. It runs unit tests, optionally runs the live smoke test, builds the Python package, builds standalone binaries, creates a versioned GitHub Release, and optionally publishes to PyPI.
+
+Tagged releases (`v*`) produce:
 
 - source distribution
 - wheel
-- standalone binaries
+- standalone binaries for Windows, macOS, and Linux
 
-and publish those artifacts to a versioned GitHub Release.
+Optional release behavior depends on repository secrets:
 
-If the repository has these secrets configured, release automation also:
+- `AMENTUM_API_KEY`
+  Enables `tests/live_smoke.py` against the deployed APIs.
+- `PYPI_API_TOKEN`
+  Enables publishing the built distributions to PyPI.
 
-- runs `tests/live_smoke.py` against the live APIs using `AMENTUM_API_KEY`
-- publishes the built distributions to PyPI using `PYPI_API_TOKEN`
+## Initial PyPI Setup
+
+Before tag-driven PyPI publishing can work, PyPI and GitHub need one-time setup.
+
+1. Create the `amentum-cli` project on PyPI.
+   You can do this either by publishing the first release manually, or by pre-creating the project if your PyPI organization process supports that.
+2. Decide how GitHub Actions will authenticate to PyPI.
+   The current workflow uses `PYPI_API_TOKEN`, so the simplest path is to create a project-scoped API token in PyPI and store it as a GitHub repository secret named `PYPI_API_TOKEN`.
+3. Add the required GitHub secrets.
+   Add `PYPI_API_TOKEN` for package publishing.
+   Add `AMENTUM_API_KEY` if you want live API smoke tests during CI and releases.
+4. Ensure the package name matches the PyPI project.
+   The project metadata in [`pyproject.toml`](/home/iwan/projects/jabiru/amentum-cli/pyproject.toml) must match the PyPI package name.
+5. Push a release tag.
+   Example:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+After that, the release workflow will build artifacts, create the GitHub Release, and publish to PyPI when `PYPI_API_TOKEN` is present.
