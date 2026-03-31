@@ -19,8 +19,11 @@ The CLI command surface and command help are generated from the vendored OpenAPI
 - Shared API key stored in a local config file
 - Disk-backed response cache
 - `--refresh` flag to bypass cache
-- Generic numeric parameter sweeps with repeated `--range PARAM:START:END:STEP`
+- Latitude/longitude range sweeps for `atmosphere`, `geomag`, `gravity`, and `ocean`
+- Coordinate-grid expansion when both latitude and longitude ranges are supplied
+- Async multi-request execution with CLI progress output on stderr
 - Dynamic command help sourced from OpenAPI parameter descriptions
+- Required/optional parameter markers generated from OpenAPI metadata
 - Pure Python runtime for easy packaging on Windows, macOS, and Linux
 
 ## Install
@@ -48,6 +51,20 @@ Local development install with `uv` from this repository:
 ```bash
 uv tool install .
 ```
+
+For active local development, prefer an editable install so code changes are picked up without reinstalling:
+
+```bash
+uv tool install --editable .
+```
+
+If you already installed with `uv tool install .`, reinstall after changes with:
+
+```bash
+uv tool install --reinstall .
+```
+
+You do not need to manually clear the `uv` cache for that workflow; `--reinstall` already implies a refresh.
 
 If `uv tool install amentum-cli` fails with "package was not found in the registry", the package has not been published to PyPI yet. Use `uv tool install .` from the repository checkout, or publish a tagged release first.
 
@@ -87,6 +104,8 @@ amentum ocean --help
 amentum gravity egm2008 geoid-height --help
 ```
 
+Generated command help marks each option as required or optional from the vendored OpenAPI spec. For range-capable services, help text also documents that multi-request runs emit objects with `parameters`, `response`, and `from_cache`.
+
 Example request:
 
 ```bash
@@ -95,7 +114,7 @@ amentum gravity egm2008 geoid-height \
   --longitude 151.21
 ```
 
-Range expansion over any numeric parameter:
+Latitude sweep:
 
 ```bash
 amentum geomag wmmhr \
@@ -106,6 +125,16 @@ amentum geomag wmmhr \
   --day 29 \
   --range latitude:-90:90:30
 ```
+
+Latitude/longitude grid sweep:
+
+```bash
+amentum gravity egm2008 geoid-height \
+  --range latitude:-20:20:20 \
+  --range longitude:140:160:20
+```
+
+`--range` is only supported for `latitude` and `longitude` on `atmosphere`, `geomag`, `gravity`, and `ocean`. `avrad` operations do not support range expansion.
 
 Bypass the cache:
 
@@ -125,6 +154,14 @@ amentum geomag wmmhr \
   --range latitude:-90:90:30 \
   --format jsonl
 ```
+
+Single requests print the raw API response body. Multi-request runs print envelopes that include:
+
+- `parameters`: the request parameters used for that call
+- `response`: the API response payload
+- `from_cache`: whether that item came from the local cache
+
+When at least one response is served from cache, the CLI also prints a cache notice on stderr.
 
 ## Updating Specs
 

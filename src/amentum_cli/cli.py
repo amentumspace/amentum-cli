@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 from http import HTTPStatus
 import sys
+import time
 from typing import Any, Iterable, TextIO
 
 from amentum_cli.cache import CacheStore
@@ -17,8 +19,14 @@ class HelpFormatter(argparse.RawDescriptionHelpFormatter):
     pass
 
 
+RANGE_ENABLED_SERVICES = {"atmosphere", "geomag", "gravity", "ocean"}
+RANGE_ENABLED_PARAMETERS = {"latitude", "longitude"}
+PROGRESS_FRAMES = ("[=     ]", "[==    ]", "[===   ]", "[ ==== ]", "[  ====]", "[   ===]", "[    ==]", "[     =]")
+
+
 def _parameter_help(parameter: ParameterSpec) -> str:
     parts: list[str] = []
+    parts.append("Required." if parameter.required else "Optional.")
     if parameter.description:
         parts.append(parameter.description)
     if parameter.enum_values:
@@ -36,6 +44,13 @@ def _parameter_help(parameter: ParameterSpec) -> str:
 
 
 def _operation_description(operation: OperationSpec) -> str:
+    if operation.service == "avrad":
+        range_text = "Range sweeps: not supported for avrad operations."
+    else:
+        range_text = (
+            "Range sweeps: repeat --range latitude:START:END:STEP and/or "
+            "--range longitude:START:END:STEP to generate a coordinate grid."
+        )
     lines = [
         f"{operation.method} {operation.endpoint_path}",
         "",
@@ -49,10 +64,28 @@ def _operation_description(operation: OperationSpec) -> str:
         [
             "",
             "Authentication: send your API key in the 'API-Key' request header.",
-            "Range sweeps: repeat --range PARAM:START:END:STEP for numeric query parameters.",
+            range_text,
+            (
+                "Output: single requests print the raw API response. Multi-request "
+                "runs include parameters, response, and from_cache fields."
+            ),
         ]
     )
     return "\n".join(line for line in lines if line is not None)
+
+
+def _range_help(operation: OperationSpec) -> str:
+    if operation.service == "avrad":
+        return "Range sweeps are not supported for avrad operations."
+    return (
+        "Latitude/longitude only. Use --range latitude:START:END:STEP and/or "
+        "--range longitude:START:END:STEP. Repeatable; supplying both builds "
+        "a latitude/longitude grid."
+    )
+
+
+def _supports_ranges(operation: OperationSpec) -> bool:
+    return operation.service in RANGE_ENABLED_SERVICES
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -141,13 +174,14 @@ def _add_operation_tree(
                     dest=parameter.dest,
                     help=_parameter_help(parameter),
                 )
-            operation_parser.add_argument(
-                "--range",
-                action="append",
-                default=[],
-                metavar="PARAM:START:END:STEP",
-                help="Expand a numeric parameter into multiple requests. Repeatable.",
-            )
+            if _supports_ranges(node):
+                operation_parser.add_argument(
+                    "--range",
+                    action="append",
+                    default=[],
+                    metavar="PARAM:START:END:STEP",
+                    help=_range_help(node),
+                )
             operation_parser.add_argument(
                 "--refresh",
                 action="store_true",
@@ -218,12 +252,19 @@ def _collect_fixed_params(args: argparse.Namespace, operation: OperationSpec) ->
 
 
 def _collect_range_values(args: argparse.Namespace, operation: OperationSpec) -> dict[str, list[Any]]:
+    raw_ranges = getattr(args, "range", [])
     parameter_map = {parameter.name: parameter for parameter in operation.parameters}
     ranges: dict[str, list[Any]] = {}
-    for raw in args.range:
+    for raw in raw_ranges:
         request = parse_range_spec(raw)
         if request.name not in parameter_map:
             raise ValueError(f"Unknown parameter for range expansion: {request.name}")
+        if request.name not in RANGE_ENABLED_PARAMETERS:
+            allowed = ", ".join(sorted(RANGE_ENABLED_PARAMETERS))
+            raise ValueError(
+                f"Parameter '{request.name}' does not support range expansion. "
+                f"Supported range parameters: {allowed}."
+            )
         parameter = parameter_map[request.name]
         if not parameter.is_numeric:
             raise ValueError(f"Parameter '{request.name}' is not numeric.")
@@ -297,6 +338,85 @@ def _format_api_error(operation: OperationSpec, exc: ApiError) -> str:
     return "\n".join(lines) + "\n"
 
 
+class _ProgressReporter:
+    def __init__(self, total: int, stream: TextIO) -> None:
+        self.total = total
+        self.stream = stream
+        self.start = time.monotonic()
+
+    def update(self, completed: int, cache_hits: int) -> None:
+        if self.total <= 1:
+            return
+        width = 24
+        filled = int((completed / self.total) * width)
+        bar = "#" * filled + "-" * (width - filled)
+        live_hits = completed - cache_hits
+        elapsed = time.monotonic() - self.start
+        frame = PROGRESS_FRAMES[completed % len(PROGRESS_FRAMES)]
+        self.stream.write(
+            f"\r{frame} [{bar}] {completed}/{self.total} requests "
+            f"cache={cache_hits} live={live_hits} elapsed={elapsed:0.1f}s"
+        )
+        self.stream.flush()
+
+    def finish(self) -> None:
+        if self.total <= 1:
+            return
+        self.stream.write("\n")
+        self.stream.flush()
+
+
+def _execute_requests_concurrently(
+    operation: OperationSpec,
+    request_params: list[dict[str, Any]],
+    api_key: str,
+    cache_store: CacheStore,
+    refresh: bool,
+    timeout: float,
+    err: TextIO,
+) -> list[dict[str, Any]]:
+    reporter = _ProgressReporter(len(request_params), err)
+    reporter.update(0, 0)
+    results: list[dict[str, Any] | None] = [None] * len(request_params)
+    completed = 0
+    cache_hits = 0
+    max_workers = min(8, len(request_params))
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        future_map = {
+            executor.submit(
+                execute_operation,
+                operation=operation,
+                params=params,
+                api_key=api_key,
+                cache_store=cache_store,
+                refresh=refresh,
+                timeout=timeout,
+            ): (index, params)
+            for index, params in enumerate(request_params)
+        }
+        try:
+            for future in as_completed(future_map):
+                index, params = future_map[future]
+                result = future.result()
+                completed += 1
+                if result["from_cache"]:
+                    cache_hits += 1
+                reporter.update(completed, cache_hits)
+                results[index] = {
+                    "from_cache": result["from_cache"],
+                    "parameters": params,
+                    "response": result["payload"],
+                }
+        except Exception:
+            for future in future_map:
+                future.cancel()
+            reporter.finish()
+            raise
+
+    reporter.finish()
+    return [item for item in results if item is not None]
+
+
 def _handle_operation(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     operation: OperationSpec = args.operation
     config = load_config()
@@ -318,10 +438,10 @@ def _handle_operation(args: argparse.Namespace, out: TextIO, err: TextIO) -> int
 
     request_params = expand_parameter_grid(fixed_params, range_values)
     cache_store = CacheStore(cache_dir())
-    results: list[dict[str, Any]] = []
 
     try:
-        for params in request_params:
+        if len(request_params) == 1:
+            params = request_params[0]
             result = execute_operation(
                 operation=operation,
                 params=params,
@@ -330,12 +450,22 @@ def _handle_operation(args: argparse.Namespace, out: TextIO, err: TextIO) -> int
                 refresh=args.refresh,
                 timeout=args.timeout,
             )
-            results.append(
+            results = [
                 {
                     "from_cache": result["from_cache"],
                     "parameters": params,
                     "response": result["payload"],
                 }
+            ]
+        else:
+            results = _execute_requests_concurrently(
+                operation=operation,
+                request_params=request_params,
+                api_key=api_key,
+                cache_store=cache_store,
+                refresh=args.refresh,
+                timeout=args.timeout,
+                err=err,
             )
     except ApiError as exc:
         err.write(_format_api_error(operation, exc))

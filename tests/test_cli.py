@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import os
@@ -10,6 +11,16 @@ from unittest import mock
 from amentum_cli.cli import _format_api_error, build_parser, run
 from amentum_cli.http import ApiError
 from amentum_cli.openapi import find_operation
+
+
+def _find_subparser(parser: argparse.ArgumentParser, *path: str) -> argparse.ArgumentParser:
+    current = parser
+    for segment in path:
+        subparsers_action = next(
+            action for action in current._actions if isinstance(action, argparse._SubParsersAction)
+        )
+        current = subparsers_action.choices[segment]
+    return current
 
 
 class CliTests(unittest.TestCase):
@@ -58,7 +69,20 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(json.loads(stdout.getvalue()), mocked_result)
                 execute_operation.assert_called_once()
 
-    def test_range_expansion_generates_multiple_requests(self) -> None:
+    def test_help_shows_required_and_optional_flags(self) -> None:
+        parser = build_parser()
+        geomag_help = _find_subparser(parser, "geomag", "wmmhr").format_help()
+        avrad_help = _find_subparser(parser, "avrad", "route", "effective-dose").format_help()
+        self.assertIn("Required.", geomag_help)
+        self.assertIn("Optional.", avrad_help)
+        self.assertIn("from_cache", geomag_help)
+
+    def test_avrad_help_excludes_range_option(self) -> None:
+        parser = build_parser()
+        avrad_help = _find_subparser(parser, "avrad", "cari7", "effective-dose").format_help()
+        self.assertNotIn("--range", avrad_help)
+
+    def test_range_expansion_generates_multiple_requests_with_progress(self) -> None:
         with tempfile.TemporaryDirectory() as config_home, tempfile.TemporaryDirectory() as cache_home:
             environment = {
                 "XDG_CONFIG_HOME": config_home,
@@ -66,15 +90,22 @@ class CliTests(unittest.TestCase):
                 "AMENTUM_API_KEY": "abc123",
             }
             with mock.patch.dict(os.environ, environment, clear=False):
-                with mock.patch("amentum_cli.cli.execute_operation") as execute_operation:
-                    execute_operation.return_value = {"from_cache": False, "payload": {"ok": True}}
+                calls: list[dict[str, object]] = []
+
+                def fake_execute_operation(**kwargs: object) -> dict[str, object]:
+                    calls.append(dict(kwargs))
+                    return {"from_cache": False, "payload": {"ok": True}}
+
+                with mock.patch(
+                    "amentum_cli.cli.execute_operation",
+                    new=fake_execute_operation,
+                ):
                     stdout = io.StringIO()
+                    stderr = io.StringIO()
                     exit_code = run(
                         [
                             "geomag",
                             "wmmhr",
-                            "--longitude",
-                            "20",
                             "--altitude",
                             "10",
                             "--year",
@@ -85,12 +116,48 @@ class CliTests(unittest.TestCase):
                             "1",
                             "--range",
                             "latitude:0:20:10",
+                            "--range",
+                            "longitude:20:30:10",
                         ],
                         out=stdout,
-                        err=io.StringIO(),
+                        err=stderr,
                     )
                 self.assertEqual(exit_code, 0)
-                self.assertEqual(execute_operation.call_count, 3)
+                self.assertEqual(len(calls), 6)
+                self.assertIn("6/6 requests", stderr.getvalue())
+
+    def test_non_spatial_range_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as config_home, tempfile.TemporaryDirectory() as cache_home:
+            environment = {
+                "XDG_CONFIG_HOME": config_home,
+                "XDG_CACHE_HOME": cache_home,
+                "AMENTUM_API_KEY": "abc123",
+            }
+            with mock.patch.dict(os.environ, environment, clear=False):
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                exit_code = run(
+                    [
+                        "geomag",
+                        "wmmhr",
+                        "--latitude",
+                        "10",
+                        "--longitude",
+                        "20",
+                        "--year",
+                        "2026",
+                        "--month",
+                        "1",
+                        "--day",
+                        "1",
+                        "--range",
+                        "altitude:0:20:10",
+                    ],
+                    out=stdout,
+                    err=stderr,
+                )
+                self.assertEqual(exit_code, 2)
+                self.assertIn("Supported range parameters: latitude, longitude", stderr.getvalue())
 
     def test_api_error_output_is_pretty(self) -> None:
         operation = find_operation("gravity", ("egm2008", "geoid-height"))
