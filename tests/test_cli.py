@@ -13,6 +13,11 @@ from amentum_cli.http import ApiError
 from amentum_cli.openapi import find_operation
 
 
+class _TtyStringIO(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
 def _find_subparser(parser: argparse.ArgumentParser, *path: str) -> argparse.ArgumentParser:
     current = parser
     for segment in path:
@@ -45,6 +50,7 @@ class CliTests(unittest.TestCase):
                 "XDG_CONFIG_HOME": config_home,
                 "XDG_CACHE_HOME": cache_home,
                 "AMENTUM_API_KEY": "abc123",
+                "TERM": "xterm-256color",
             }
             with mock.patch.dict(os.environ, environment, clear=False):
                 mocked_result = {"ok": True}
@@ -88,6 +94,7 @@ class CliTests(unittest.TestCase):
                 "XDG_CONFIG_HOME": config_home,
                 "XDG_CACHE_HOME": cache_home,
                 "AMENTUM_API_KEY": "abc123",
+                "TERM": "xterm-256color",
             }
             with mock.patch.dict(os.environ, environment, clear=False):
                 calls: list[dict[str, object]] = []
@@ -101,7 +108,7 @@ class CliTests(unittest.TestCase):
                     new=fake_execute_operation,
                 ):
                     stdout = io.StringIO()
-                    stderr = io.StringIO()
+                    stderr = _TtyStringIO()
                     exit_code = run(
                         [
                             "geomag",

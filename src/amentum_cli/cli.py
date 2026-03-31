@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
+import os
 from http import HTTPStatus
 import sys
 import time
@@ -342,10 +343,30 @@ class _ProgressReporter:
     def __init__(self, total: int, stream: TextIO) -> None:
         self.total = total
         self.stream = stream
+        self._owned_stream: TextIO | None = None
         self.start = time.monotonic()
+        if not bool(getattr(stream, "isatty", lambda: False)()):
+            self._try_attach_tty()
+        self.enabled = (
+            bool(getattr(self.stream, "isatty", lambda: False)())
+            and os.environ.get("TERM") != "dumb"
+        )
+
+    def _try_attach_tty(self) -> None:
+        if os.name == "nt":
+            return
+        try:
+            tty_stream = open("/dev/tty", "w", encoding="utf-8", buffering=1)
+        except OSError:
+            return
+        if not tty_stream.isatty():
+            tty_stream.close()
+            return
+        self.stream = tty_stream
+        self._owned_stream = tty_stream
 
     def update(self, completed: int, cache_hits: int) -> None:
-        if self.total <= 1:
+        if self.total <= 1 or not self.enabled:
             return
         width = 24
         filled = int((completed / self.total) * width)
@@ -354,16 +375,22 @@ class _ProgressReporter:
         elapsed = time.monotonic() - self.start
         frame = PROGRESS_FRAMES[completed % len(PROGRESS_FRAMES)]
         self.stream.write(
-            f"\r{frame} [{bar}] {completed}/{self.total} requests "
+            f"\r\033[2K{frame} [{bar}] {completed}/{self.total} requests "
             f"cache={cache_hits} live={live_hits} elapsed={elapsed:0.1f}s"
         )
         self.stream.flush()
 
     def finish(self) -> None:
-        if self.total <= 1:
+        if self.total <= 1 or not self.enabled:
+            if self._owned_stream is not None:
+                self._owned_stream.close()
+                self._owned_stream = None
             return
-        self.stream.write("\n")
+        self.stream.write("\r\033[2K")
         self.stream.flush()
+        if self._owned_stream is not None:
+            self._owned_stream.close()
+            self._owned_stream = None
 
 
 def _execute_requests_concurrently(
