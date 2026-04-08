@@ -62,6 +62,24 @@ Standalone binaries are produced by GitHub Actions releases for:
 - macOS
 - Linux
 
+To use a standalone binary instead of installing via `uv`:
+
+1. Open the latest GitHub Release and download the artifact for your platform.
+2. Extract the archive if needed.
+3. Put the binary somewhere on your `PATH`, or run it directly from the extracted directory.
+
+Examples:
+
+```bash
+# macOS / Linux
+./amentum --help
+
+# Windows PowerShell
+.\amentum.exe --help
+```
+
+The standalone binaries use the same config file and `AMENTUM_API_KEY` environment variable as the `uv`-installed CLI.
+
 ## Configuration
 
 Store the shared API key:
