@@ -28,25 +28,13 @@ The CLI command surface and command help are generated from the vendored OpenAPI
 
 ## Install
 
-Published package install from PyPI:
-
-```bash
-pipx install amentum-cli
-```
-
-Published package install from PyPI with `uv`:
+Use [`uv`](https://docs.astral.sh/uv/getting-started/installation/) for both installation and day-to-day development. This README assumes `uv` is installed and does not document `pip`, `pipx`, or direct `python -m pip` workflows.
 
 ```bash
 uv tool install amentum-cli
 ```
 
-Local development install:
-
-```bash
-python -m pip install -e .
-```
-
-Local development install with `uv` from this repository:
+Install from a local checkout:
 
 ```bash
 uv tool install .
@@ -168,7 +156,7 @@ When at least one response is served from cache, the CLI also prints a cache not
 Refresh the vendored OpenAPI documents:
 
 ```bash
-python scripts/update_openapi_specs.py
+uv run scripts/update_openapi_specs.py
 ```
 
 Those files are the runtime source of truth for generated commands and help text.
@@ -176,19 +164,19 @@ Those files are the runtime source of truth for generated commands and help text
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -v
+uv run python -m unittest discover -s tests -v
 ```
 
 Live smoke test against the deployed APIs:
 
 ```bash
-AMENTUM_API_KEY=YOUR_API_KEY PYTHONPATH=src python tests/live_smoke.py
+AMENTUM_API_KEY=YOUR_API_KEY uv run python tests/live_smoke.py
 ```
 
 Optional subset:
 
 ```bash
-AMENTUM_API_KEY=YOUR_API_KEY AMENTUM_LIVE_SMOKE_SERVICES=gravity,ocean PYTHONPATH=src python tests/live_smoke.py
+AMENTUM_API_KEY=YOUR_API_KEY AMENTUM_LIVE_SMOKE_SERVICES=gravity,ocean uv run python tests/live_smoke.py
 ```
 
 ## Release Automation
@@ -196,9 +184,9 @@ AMENTUM_API_KEY=YOUR_API_KEY AMENTUM_LIVE_SMOKE_SERVICES=gravity,ocean PYTHONPAT
 This repository uses two GitHub Actions workflows:
 
 - [`.github/workflows/ci.yml`](/home/iwan/projects/jabiru/amentum-cli/.github/workflows/ci.yml)
-  Runs on pushes to `main`, pull requests, and manual dispatch. It executes the unit test matrix on Windows, macOS, and Linux across Python 3.11, 3.12, and 3.13. On non-PR runs, it also attempts the live smoke test when `AMENTUM_API_KEY` is configured.
+  Runs on pull requests targeting `main` and manual dispatch. It executes the unit test matrix on Windows, macOS, and Linux across Python 3.11, 3.12, and 3.13, then requires `AMENTUM_API_KEY` to be configured before running the live smoke test.
 - [`.github/workflows/release.yml`](/home/iwan/projects/jabiru/amentum-cli/.github/workflows/release.yml)
-  Runs when a tag matching `v*` is pushed. It runs unit tests, optionally runs the live smoke test, builds the Python package, builds standalone binaries, creates a versioned GitHub Release, and optionally publishes to PyPI.
+  Runs when a tag matching `v*` is pushed. It runs unit tests, requires `AMENTUM_API_KEY` before the live smoke test, builds the Python package, builds standalone binaries, creates a versioned GitHub Release, and optionally publishes to PyPI.
 
 Tagged releases (`v*`) produce:
 
@@ -206,10 +194,10 @@ Tagged releases (`v*`) produce:
 - wheel
 - standalone binaries for Windows, macOS, and Linux
 
-Optional release behavior depends on repository secrets:
+Release behavior depends on repository secrets:
 
 - `AMENTUM_API_KEY`
-  Enables `tests/live_smoke.py` against the deployed APIs.
+  Required for `tests/live_smoke.py` against the deployed APIs. The workflow fails if it is unset or empty.
 - `PYPI_API_TOKEN`
   Enables publishing the built distributions to PyPI.
 
