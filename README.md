@@ -31,7 +31,13 @@ The CLI command surface and command help are generated from the vendored OpenAPI
 Use [`uv`](https://docs.astral.sh/uv/getting-started/installation/) for both installation and day-to-day development. This README assumes `uv` is installed and does not document `pip`, `pipx`, or direct `python -m pip` workflows.
 
 ```bash
-uv tool install amentum-cli
+uv tool install "amentum-cli @ git+https://github.com/amentumspace/amentum-cli.git@main"
+```
+
+For a pinned release, replace `main` with a tag:
+
+```bash
+uv tool install "amentum-cli @ git+https://github.com/amentumspace/amentum-cli.git@v0.1.0"
 ```
 
 Install from a local checkout:
@@ -53,8 +59,6 @@ uv tool install --reinstall .
 ```
 
 You do not need to manually clear the `uv` cache for that workflow; `--reinstall` already implies a refresh.
-
-If `uv tool install amentum-cli` fails with "package was not found in the registry", the package has not been published to PyPI yet. Use `uv tool install .` from the repository checkout, or publish a tagged release first.
 
 Standalone binaries are produced by GitHub Actions releases for:
 
@@ -204,7 +208,7 @@ This repository uses two GitHub Actions workflows:
 - [`.github/workflows/ci.yml`](/home/iwan/projects/jabiru/amentum-cli/.github/workflows/ci.yml)
   Runs on pull requests targeting `main` and manual dispatch. It executes the unit test matrix on Windows, macOS, and Linux across Python 3.11, 3.12, and 3.13, then requires `AMENTUM_API_KEY` to be configured before running the live smoke test.
 - [`.github/workflows/release.yml`](/home/iwan/projects/jabiru/amentum-cli/.github/workflows/release.yml)
-  Runs when a tag matching `v*` is pushed. It runs unit tests, requires `AMENTUM_API_KEY` before the live smoke test, builds the Python package, builds standalone binaries, creates a versioned GitHub Release, and optionally publishes to PyPI.
+  Runs when a tag matching `v*` is pushed. It runs unit tests, requires `AMENTUM_API_KEY` before the live smoke test, builds the Python package, builds standalone binaries, and creates a versioned GitHub Release.
 
 Tagged releases (`v*`) produce:
 
@@ -216,23 +220,14 @@ Release behavior depends on repository secrets:
 
 - `AMENTUM_API_KEY`
   Required for `tests/live_smoke.py` against the deployed APIs. The workflow fails if it is unset or empty.
-- `PYPI_API_TOKEN`
-  Enables publishing the built distributions to PyPI.
 
-## Initial PyPI Setup
+## Release Setup
 
-Before tag-driven PyPI publishing can work, PyPI and GitHub need one-time setup.
+To publish a GitHub Release with source and binary artifacts:
 
-1. Create the `amentum-cli` project on PyPI.
-   You can do this either by publishing the first release manually, or by pre-creating the project if your PyPI organization process supports that.
-2. Decide how GitHub Actions will authenticate to PyPI.
-   The current workflow uses `PYPI_API_TOKEN`, so the simplest path is to create a project-scoped API token in PyPI and store it as a GitHub repository secret named `PYPI_API_TOKEN`.
-3. Add the required GitHub secrets.
-   Add `PYPI_API_TOKEN` for package publishing.
-   Add `AMENTUM_API_KEY` if you want live API smoke tests during CI and releases.
-4. Ensure the package name matches the PyPI project.
-   The project metadata in [`pyproject.toml`](/home/iwan/projects/jabiru/amentum-cli/pyproject.toml) must match the PyPI package name.
-5. Push a release tag.
+1. Add the required GitHub secret.
+   Add `AMENTUM_API_KEY` if you want live API smoke tests during releases.
+2. Push a release tag.
    Example:
 
 ```bash
@@ -240,4 +235,4 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-After that, the release workflow will build artifacts, create the GitHub Release, and publish to PyPI when `PYPI_API_TOKEN` is present.
+After that, the release workflow will build artifacts and create the GitHub Release.

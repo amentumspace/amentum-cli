@@ -98,19 +98,3 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: artifacts/**/*
-
-  publish-pypi:
-    if: secrets.PYPI_API_TOKEN != ''
-    needs: [build-package, validate-api-key, live-smoke]
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: python-package
-          path: dist
-      - name: Publish distributions to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
