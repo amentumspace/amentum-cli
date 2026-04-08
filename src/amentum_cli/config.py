@@ -58,7 +58,12 @@ def save_config(config: dict[str, object]) -> Path:
 
 
 def resolve_api_key(config: dict[str, object] | None = None) -> str | None:
-    env_key = os.environ.get("AMENTUM_API_KEY") or os.environ.get("API_KEY")
+    if "AMENTUM_API_KEY" in os.environ:
+        env_key = os.environ["AMENTUM_API_KEY"]
+        if env_key == "":
+            raise ValueError("AMENTUM_API_KEY is set but empty.")
+        return env_key
+    env_key = os.environ.get("API_KEY")
     if env_key:
         return env_key
     active_config = config if config is not None else load_config()

@@ -1,10 +1,9 @@
 name: CI
 
 on:
-  push:
+  pull_request:
     branches:
       - main
-  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -25,23 +24,29 @@ jobs:
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 
+  validate-api-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require AMENTUM_API_KEY
+        env:
+          AMENTUM_API_KEY: ${{ secrets.AMENTUM_API_KEY }}
+        run: |
+          if [ -z "$AMENTUM_API_KEY" ]; then
+            echo "AMENTUM_API_KEY secret must be set and non-empty." >&2
+            exit 1
+          fi
+
   live-smoke:
-    needs: test
+    needs: [test, validate-api-key]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Skip without API key
-        if: github.event_name == 'pull_request' || secrets.AMENTUM_API_KEY == ''
-        run: echo "Skipping live smoke test because this event does not expose AMENTUM_API_KEY."
       - uses: actions/setup-python@v5
-        if: github.event_name != 'pull_request' && secrets.AMENTUM_API_KEY != ''
         with:
           python-version: "3.12"
       - name: Install package
-        if: github.event_name != 'pull_request' && secrets.AMENTUM_API_KEY != ''
         run: python -m pip install --upgrade pip && python -m pip install .
       - name: Run live smoke test
-        if: github.event_name != 'pull_request' && secrets.AMENTUM_API_KEY != ''
         env:
           AMENTUM_API_KEY: ${{ secrets.AMENTUM_API_KEY }}
         run: PYTHONPATH=src python tests/live_smoke.py

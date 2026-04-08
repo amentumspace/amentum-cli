@@ -447,7 +447,11 @@ def _execute_requests_concurrently(
 def _handle_operation(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     operation: OperationSpec = args.operation
     config = load_config()
-    api_key = resolve_api_key(config)
+    try:
+        api_key = resolve_api_key(config)
+    except ValueError as exc:
+        err.write(f"{exc}\n")
+        return 2
     if not api_key:
         err.write(
             "No API key configured. Run 'amentum config set-api-key <KEY>' "

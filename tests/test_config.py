@@ -19,3 +19,8 @@ class ConfigTests(unittest.TestCase):
     def test_environment_override_wins(self) -> None:
         with mock.patch.dict(os.environ, {"AMENTUM_API_KEY": "from-env"}, clear=False):
             self.assertEqual(resolve_api_key({"api_key": "from-config"}), "from-env")
+
+    def test_empty_amentum_api_key_raises(self) -> None:
+        with mock.patch.dict(os.environ, {"AMENTUM_API_KEY": ""}, clear=False):
+            with self.assertRaisesRegex(ValueError, "AMENTUM_API_KEY is set but empty"):
+                resolve_api_key({"api_key": "from-config"})

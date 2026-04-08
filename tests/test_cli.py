@@ -183,3 +183,30 @@ class CliTests(unittest.TestCase):
         self.assertIn("HTTP status: 403 Forbidden", rendered)
         self.assertIn("Invalid API key", rendered)
         self.assertIn("Hint: check your API key", rendered)
+
+    def test_empty_amentum_api_key_returns_usage_error(self) -> None:
+        with tempfile.TemporaryDirectory() as config_home, tempfile.TemporaryDirectory() as cache_home:
+            environment = {
+                "XDG_CONFIG_HOME": config_home,
+                "XDG_CACHE_HOME": cache_home,
+                "AMENTUM_API_KEY": "",
+            }
+            with mock.patch.dict(os.environ, environment, clear=False):
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                exit_code = run(
+                    [
+                        "gravity",
+                        "egm2008",
+                        "geoid-height",
+                        "--latitude",
+                        "10",
+                        "--longitude",
+                        "20",
+                    ],
+                    out=stdout,
+                    err=stderr,
+                )
+
+        self.assertEqual(exit_code, 2)
+        self.assertIn("AMENTUM_API_KEY is set but empty.", stderr.getvalue())
