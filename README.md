@@ -42,7 +42,8 @@ Standalone binaries are produced by GitHub Actions releases for:
 
 To use a standalone binary instead of installing via `uv`:
 
-1. Open the latest GitHub Release and download the artifact for your platform.
+1. Open the latest GitHub Release and download the archive for your operating system and CPU architecture.
+   Examples: `amentum-Linux-X64.tar.gz`, `amentum-macOS-ARM64.tar.gz`, `amentum-Windows-X64.zip`.
 2. Extract the archive if needed.
 3. Put the binary somewhere on your `PATH`, or run it directly from the extracted directory.
 
@@ -54,6 +55,18 @@ Examples:
 
 # Windows PowerShell
 .\amentum.exe --help
+```
+
+On macOS, standalone release binaries are currently unsigned and not notarized. Gatekeeper may block the first launch with a warning that Apple cannot verify the binary.
+
+If that happens, either:
+
+1. Open `System Settings` -> `Privacy & Security`, find the blocked `amentum` message, and click `Open Anyway`.
+2. Or remove the quarantine attribute from the extracted binary and run it again:
+
+```bash
+xattr -d com.apple.quarantine ./amentum
+./amentum --help
 ```
 
 The standalone binaries use the same config file and `AMENTUM_API_KEY` environment variable as the `uv`-installed CLI.

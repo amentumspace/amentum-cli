@@ -87,12 +87,24 @@ jobs:
       - name: Verify standalone CLI on Windows
         if: runner.os == 'Windows'
         run: .\dist\amentum.exe --help
+      - name: Package standalone CLI on Unix
+        if: runner.os != 'Windows'
+        env:
+          ARCHIVE_NAME: amentum-${{ runner.os }}-${{ runner.arch }}.tar.gz
+        run: |
+          chmod +x dist/amentum
+          tar -czf "$ARCHIVE_NAME" -C dist amentum
+      - name: Package standalone CLI on Windows
+        if: runner.os == 'Windows'
+        env:
+          ARCHIVE_NAME: amentum-${{ runner.os }}-${{ runner.arch }}.zip
+        run: Compress-Archive -Path dist/amentum.exe -DestinationPath $env:ARCHIVE_NAME
       - uses: actions/upload-artifact@v4
         with:
-          name: amentum-${{ matrix.os }}
+          name: amentum-${{ runner.os }}-${{ runner.arch }}
           path: |
-            dist/amentum
-            dist/amentum.exe
+            amentum-*.tar.gz
+            amentum-*.zip
 
   release:
     needs: [build-package, build-binaries]
