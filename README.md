@@ -236,3 +236,23 @@ git push origin v0.1.0
 ```
 
 After that, the release workflow will build artifacts and create the GitHub Release.
+
+If the release workflow fails:
+
+1. Inspect the failed run in the GitHub Actions UI and identify whether the failure is transient or requires a code/config change.
+2. If the tagged commit is still correct and the failure was transient, rerun the failed jobs from the Actions UI.
+3. If the failure requires a fix, do not leave the release tag pointing at a bad commit. Delete the tag locally and on GitHub, push the fix, then recreate and push the tag.
+
+Example recovery flow:
+
+```bash
+git tag -d v0.1.0
+git push origin :refs/tags/v0.1.0
+
+# commit and push the fix on main first
+
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The current release workflow is intentionally tag-driven, so the tag push happens before the build is proven green. That is not reversible within the existing workflow. If you want the opposite flow, add a manual `workflow_dispatch` release job that builds from a selected commit and only creates the tag after the workflow succeeds.
