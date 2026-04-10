@@ -10,7 +10,7 @@ from unittest import mock
 
 from amentum_cli.cli import _format_api_error, build_parser, run
 from amentum_cli.http import ApiError
-from amentum_cli.openapi import find_operation
+from amentum_cli.openapi import find_operation, load_operations
 
 
 class _TtyStringIO(io.StringIO):
@@ -34,6 +34,11 @@ class CliTests(unittest.TestCase):
         help_text = parser.format_help()
         self.assertIn("ocean", help_text)
         self.assertIn("gravity", help_text)
+
+    def test_vendored_openapi_specs_load(self) -> None:
+        operations = load_operations()
+        self.assertTrue(operations)
+        self.assertTrue(any(operation.service == "gravity" for operation in operations))
 
     def test_config_command_writes_api_key(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

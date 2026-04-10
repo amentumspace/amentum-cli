@@ -18,7 +18,7 @@ SERVICE_BASE_URLS = {
 
 
 def _resource_root() -> Path:
-    return Path(str(resources.files("amentum_cli.specs")))
+    return Path(str(resources.files("amentum_cli").joinpath("specs")))
 
 
 def _strip_html(text: str | None) -> str:
