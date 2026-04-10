@@ -10,22 +10,28 @@ CONFIG_FILE_NAME = "config.json"
 
 
 def config_dir() -> Path:
-    if sys.platform == "win32":
+    xdg_root = os.environ.get("XDG_CONFIG_HOME")
+    if xdg_root:
+        root = Path(xdg_root)
+    elif sys.platform == "win32":
         root = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
     elif sys.platform == "darwin":
         root = Path.home() / "Library" / "Application Support"
     else:
-        root = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+        root = Path.home() / ".config"
     return root / APP_DIR_NAME
 
 
 def cache_dir() -> Path:
-    if sys.platform == "win32":
+    xdg_root = os.environ.get("XDG_CACHE_HOME")
+    if xdg_root:
+        root = Path(xdg_root)
+    elif sys.platform == "win32":
         root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     elif sys.platform == "darwin":
         root = Path.home() / "Library" / "Caches"
     else:
-        root = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+        root = Path.home() / ".cache"
     return root / APP_DIR_NAME
 
 
