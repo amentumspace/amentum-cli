@@ -153,4 +153,4 @@ When at least one response is served from cache, the CLI also prints a cache not
 
 ## Development
 
-Repository maintenance, test commands, CI behavior, OpenAPI spec refresh, and release operations are documented in [DEVELOPING.md](/home/iwan/projects/jabiru/amentum-cli/DEVELOPING.md).
+Repository maintenance, test commands, CI behavior, OpenAPI spec refresh, and release operations are documented in [DEVELOPING.md](./DEVELOPING.md)

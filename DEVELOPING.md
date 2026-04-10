@@ -1,6 +1,6 @@
 # Developing amentum-cli
 
-This document is for maintainers and contributors working on the repository itself. End-user installation and usage remain in [README.md](/home/iwan/projects/jabiru/amentum-cli/README.md).
+This document is for maintainers and contributors working on the repository itself. End-user installation and usage remain in [README.md](README.md).
 
 ## Local Setup
 
@@ -28,7 +28,7 @@ You do not need to manually clear the `uv` cache for that workflow; `--reinstall
 
 ## OpenAPI Specs
 
-The CLI command surface and command help are generated from the vendored OpenAPI documents in [`src/amentum_cli/specs`](/home/iwan/projects/jabiru/amentum-cli/src/amentum_cli/specs).
+The CLI command surface and command help are generated from the vendored OpenAPI documents in [`src/amentum_cli/specs`](src/amentum_cli/specs).
 
 Refresh the vendored OpenAPI documents with:
 
@@ -62,9 +62,9 @@ AMENTUM_API_KEY=YOUR_API_KEY AMENTUM_LIVE_SMOKE_SERVICES=gravity,ocean uv run py
 
 This repository uses two GitHub Actions workflows:
 
-- [`.github/workflows/ci.yml`](/home/iwan/projects/jabiru/amentum-cli/.github/workflows/ci.yml)
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
   Runs on pull requests targeting `main` and manual dispatch. It executes the unit test matrix on Windows, macOS, and Linux across Python 3.11, 3.12, and 3.13. It then validates that `AMENTUM_API_KEY` is configured before running the live smoke test. The live smoke step is scoped to `geomag` via `AMENTUM_LIVE_SMOKE_SERVICES=geomag`.
-- [`.github/workflows/release.yml`](/home/iwan/projects/jabiru/amentum-cli/.github/workflows/release.yml)
+- [`.github/workflows/release.yml`](.github/workflows/release.yml)
   Runs when a tag matching `v*` is pushed. It runs unit tests, validates `AMENTUM_API_KEY`, runs the live smoke test, builds the Python package, builds standalone binaries, and creates a versioned GitHub Release.
 
 ## Release Setup
