@@ -49,4 +49,5 @@ jobs:
       - name: Run live smoke test
         env:
           AMENTUM_API_KEY: ${{ secrets.AMENTUM_API_KEY }}
+          AMENTUM_LIVE_SMOKE_SERVICES: geomag
         run: PYTHONPATH=src python tests/live_smoke.py
