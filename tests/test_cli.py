@@ -44,6 +44,17 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(exit_code, 0)
                 self.assertIn("Saved API key", stdout.getvalue())
 
+    def test_config_show_redacts_api_key(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": temp_dir}, clear=False):
+                run(["config", "set-api-key", "abc123"], out=io.StringIO(), err=io.StringIO())
+                stdout = io.StringIO()
+                stderr = io.StringIO()
+                exit_code = run(["config", "show"], out=stdout, err=stderr)
+                self.assertEqual(exit_code, 0)
+                self.assertEqual(json.loads(stdout.getvalue()), {"api_key": "***redacted***"})
+                self.assertNotIn("abc123", stdout.getvalue())
+
     def test_generated_operation_executes_request(self) -> None:
         with tempfile.TemporaryDirectory() as config_home, tempfile.TemporaryDirectory() as cache_home:
             environment = {

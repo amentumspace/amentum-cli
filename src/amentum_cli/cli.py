@@ -225,8 +225,15 @@ def _handle_set_api_key(args: argparse.Namespace, out: TextIO, _: TextIO) -> int
     return 0
 
 
+def _redact_config(config: dict[str, Any]) -> dict[str, Any]:
+    redacted = dict(config)
+    if redacted.get("api_key"):
+        redacted["api_key"] = "***redacted***"
+    return redacted
+
+
 def _handle_show_config(_: argparse.Namespace, out: TextIO, __: TextIO) -> int:
-    out.write(json.dumps(load_config(), indent=2, sort_keys=True))
+    out.write(json.dumps(_redact_config(load_config()), indent=2, sort_keys=True))
     out.write("\n")
     return 0
 

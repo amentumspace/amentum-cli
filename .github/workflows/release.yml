@@ -44,7 +44,9 @@ jobs:
         env:
           AMENTUM_API_KEY: ${{ secrets.AMENTUM_API_KEY }}
           AMENTUM_LIVE_SMOKE_SERVICES: geomag
-        run: PYTHONPATH=src python tests/live_smoke.py
+        run: |
+          echo "::add-mask::$AMENTUM_API_KEY"
+          PYTHONPATH=src python tests/live_smoke.py
 
   build-package:
     needs: [test, validate-api-key, live-smoke]
