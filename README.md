@@ -73,7 +73,7 @@ The standalone binaries use the same config file and `AMENTUM_API_KEY` environme
 
 ## API Key
 
-Create an API key through the Amentum developer portal, then either store it in the CLI config or provide it through the environment.
+Create an API key through the Amentum developer portal, at https://developer.amentum.io , then either store it in the CLI config or provide it through the environment.
 
 ## Configuration
 
