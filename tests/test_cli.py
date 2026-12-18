@@ -40,6 +40,14 @@ class CliTests(unittest.TestCase):
         self.assertTrue(operations)
         self.assertTrue(any(operation.service == "gravity" for operation in operations))
 
+    def test_ocean_only_exposes_supported_endpoints(self) -> None:
+        paths = {
+            operation.endpoint_path
+            for operation in load_operations()
+            if operation.service == "ocean"
+        }
+        self.assertEqual(paths, {"/rtofs", "/gebco", "/nemo/bgc", "/nemo/phys"})
+
     def test_config_command_writes_api_key(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": temp_dir}, clear=False):
