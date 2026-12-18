@@ -55,7 +55,7 @@ AMENTUM_API_KEY=YOUR_API_KEY uv run python tests/live_smoke.py
 Run a subset of live smoke services:
 
 ```bash
-AMENTUM_API_KEY=YOUR_API_KEY AMENTUM_LIVE_SMOKE_SERVICES=gravity,ocean uv run python tests/live_smoke.py
+AMENTUM_API_KEY=YOUR_API_KEY AMENTUM_LIVE_SMOKE_SERVICES=geomag,ocean uv run python tests/live_smoke.py
 ```
 
 ## CI

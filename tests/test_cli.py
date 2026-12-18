@@ -33,12 +33,15 @@ class CliTests(unittest.TestCase):
         parser = build_parser()
         help_text = parser.format_help()
         self.assertIn("ocean", help_text)
-        self.assertIn("gravity", help_text)
+        self.assertIn("geomag", help_text)
+        self.assertIn("avrad", help_text)
+        self.assertNotIn("gravity", help_text)
+        self.assertNotIn("atmosphere", help_text)
 
     def test_vendored_openapi_specs_load(self) -> None:
         operations = load_operations()
         self.assertTrue(operations)
-        self.assertTrue(any(operation.service == "gravity" for operation in operations))
+        self.assertEqual({operation.service for operation in operations}, {"avrad", "geomag", "ocean"})
 
     def test_ocean_only_exposes_supported_endpoints(self) -> None:
         paths = {
@@ -84,9 +87,8 @@ class CliTests(unittest.TestCase):
                     stderr = io.StringIO()
                     exit_code = run(
                         [
-                            "gravity",
-                            "egm2008",
-                            "geoid-height",
+                            "ocean",
+                            "gebco",
                             "--latitude",
                             "10",
                             "--longitude",
@@ -191,19 +193,19 @@ class CliTests(unittest.TestCase):
                 self.assertIn("Supported range parameters: latitude, longitude", stderr.getvalue())
 
     def test_api_error_output_is_pretty(self) -> None:
-        operation = find_operation("gravity", ("egm2008", "geoid-height"))
+        operation = find_operation("ocean", ("gebco",))
         error = ApiError(
             "HTTP 403",
             status_code=403,
-            url="https://gravity.amentum.io/egm2008/geoid_height?latitude=10.0&longitude=20.0",
+            url="https://ocean.amentum.io/gebco?latitude=10.0&longitude=20.0",
             detail={
                 "error": "Invalid API key, or not subscribed to service. Please sign up at https://developer.amentum.io"
             },
         )
         rendered = _format_api_error(operation, error)
         self.assertIn("Request failed", rendered)
-        self.assertIn("Service: gravity", rendered)
-        self.assertIn("Operation: egm2008 geoid-height", rendered)
+        self.assertIn("Service: ocean", rendered)
+        self.assertIn("Operation: gebco", rendered)
         self.assertIn("HTTP status: 403 Forbidden", rendered)
         self.assertIn("Invalid API key", rendered)
         self.assertIn("Hint: check your API key", rendered)
@@ -220,9 +222,8 @@ class CliTests(unittest.TestCase):
                 stderr = io.StringIO()
                 exit_code = run(
                     [
-                        "gravity",
-                        "egm2008",
-                        "geoid-height",
+                        "ocean",
+                        "gebco",
                         "--latitude",
                         "10",
                         "--longitude",

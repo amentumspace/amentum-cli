@@ -3,44 +3,12 @@ from __future__ import annotations
 import io
 import json
 import os
-from datetime import UTC, datetime, timedelta
 
 from amentum_cli.cli import run
 
 
-def _future_atmosphere_timestamp() -> tuple[str, ...]:
-    target = datetime.now(UTC) + timedelta(hours=43)
-    minute = (target.minute // 10) * 10
-    target = target.replace(minute=minute, second=0, microsecond=0)
-    return (
-        "--year",
-        str(target.year),
-        "--month",
-        str(target.month),
-        "--day",
-        str(target.day),
-        "--hour",
-        str(target.hour),
-        "--minute",
-        str(target.minute),
-    )
-
-
 def _cases() -> list[tuple[str, list[str]]]:
     return [
-        (
-            "gravity",
-            [
-                "gravity",
-                "egm2008",
-                "geoid-height",
-                "--latitude",
-                "-33.86",
-                "--longitude",
-                "151.21",
-                "--refresh",
-            ],
-        ),
         (
             "geomag",
             [
@@ -95,21 +63,6 @@ def _cases() -> list[tuple[str, list[str]]]:
                 "12",
                 "--particle",
                 "total",
-                "--refresh",
-            ],
-        ),
-        (
-            "atmosphere",
-            [
-                "atmosphere",
-                "wam",
-                "--latitude",
-                "-33.86",
-                "--longitude",
-                "151.21",
-                "--altitude",
-                "300",
-                *_future_atmosphere_timestamp(),
                 "--refresh",
             ],
         ),

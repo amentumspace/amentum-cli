@@ -9,10 +9,8 @@ from pathlib import Path
 from typing import Any
 
 SERVICE_BASE_URLS = {
-    "atmosphere": "https://atmosphere.amentum.io",
     "avrad": "https://avrad.amentum.io",
     "geomag": "https://geomag.amentum.io",
-    "gravity": "https://gravity.amentum.io",
     "ocean": "https://ocean.amentum.io",
 }
 
@@ -77,8 +75,8 @@ class OperationSpec:
 
 def _read_spec_documents() -> dict[str, dict[str, Any]]:
     spec_docs: dict[str, dict[str, Any]] = {}
-    for path in _resource_root().glob("*.json"):
-        service = path.name.split(".", 1)[0]
+    for service in SERVICE_BASE_URLS:
+        path = _resource_root() / f"{service}.openapi.json"
         with path.open("r", encoding="utf-8") as handle:
             spec_docs[service] = json.load(handle)
     return spec_docs

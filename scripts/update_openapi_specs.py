@@ -5,10 +5,8 @@ import urllib.request
 from pathlib import Path
 
 SPECS = {
-    "atmosphere": "https://atmosphere.amentum.io/openapi.json",
     "avrad": "https://avrad.amentum.io/openapi.json",
     "geomag": "https://geomag.amentum.io/openapi.json",
-    "gravity": "https://gravity.amentum.io/openapi.json",
     "ocean": "https://ocean.amentum.io/openapi.json",
 }
 
