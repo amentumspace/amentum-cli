@@ -20,7 +20,7 @@ class HelpFormatter(argparse.RawDescriptionHelpFormatter):
     pass
 
 
-RANGE_ENABLED_SERVICES = {"atmosphere", "geomag", "gravity", "ocean"}
+RANGE_ENABLED_SERVICES = {"geomag", "ocean"}
 RANGE_ENABLED_PARAMETERS = {"latitude", "longitude"}
 PROGRESS_FRAMES = ("[=     ]", "[==    ]", "[===   ]", "[ ==== ]", "[  ====]", "[   ===]", "[    ==]", "[     =]")
 

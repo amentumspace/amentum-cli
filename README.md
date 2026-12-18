@@ -3,17 +3,15 @@
 `amentum-cli` is a cross-platform command line client for the Amentum APIs:
 
 - `https://ocean.amentum.io/openapi.json`
-- `https://atmosphere.amentum.io/openapi.json`
 - `https://avrad.amentum.io/openapi.json`
 - `https://geomag.amentum.io/openapi.json`
-- `https://gravity.amentum.io/openapi.json`
 
 ## Features
 
 - Shared API key stored in a local config file
 - Disk-backed response cache
 - `--refresh` flag to bypass cache
-- Latitude/longitude range sweeps for `atmosphere`, `geomag`, `gravity`, and `ocean`
+- Latitude/longitude range sweeps for `geomag` and `ocean`
 - Coordinate-grid expansion when both latitude and longitude ranges are supplied
 - Async multi-request execution with CLI progress output on stderr
 - Dynamic command help sourced from OpenAPI parameter descriptions
@@ -92,7 +90,7 @@ amentum config path
 Environment override:
 
 ```bash
-AMENTUM_API_KEY=YOUR_API_KEY amentum gravity egm2008 geoid-height --latitude 10 --longitude 20
+AMENTUM_API_KEY=YOUR_API_KEY amentum ocean gebco --latitude 10 --longitude 20
 ```
 
 ## Usage
@@ -102,7 +100,7 @@ List available commands:
 ```bash
 amentum --help
 amentum ocean --help
-amentum gravity egm2008 geoid-height --help
+amentum ocean gebco --help
 ```
 
 Generated command help marks each option as required or optional from the vendored OpenAPI spec. For range-capable services, help text also documents that multi-request runs emit objects with `parameters`, `response`, and `from_cache`.
@@ -110,7 +108,7 @@ Generated command help marks each option as required or optional from the vendor
 Example request:
 
 ```bash
-amentum gravity egm2008 geoid-height \
+amentum ocean gebco \
   --latitude -33.86 \
   --longitude 151.21
 ```
@@ -130,12 +128,12 @@ amentum geomag wmmhr \
 Latitude/longitude grid sweep:
 
 ```bash
-amentum gravity egm2008 geoid-height \
+amentum ocean gebco \
   --range latitude:-20:20:20 \
   --range longitude:140:160:20
 ```
 
-`--range` is only supported for `latitude` and `longitude` on `atmosphere`, `geomag`, `gravity`, and `ocean`. `avrad` operations do not support range expansion.
+`--range` is only supported for `latitude` and `longitude` on `geomag` and `ocean`. `avrad` operations do not support range expansion.
 
 Bypass the cache:
 
